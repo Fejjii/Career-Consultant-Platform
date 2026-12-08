@@ -14,12 +14,22 @@ sequenceDiagram
   S->>A: POST /chat
   A->>O: run_turn
   O->>O: input_guards
-  O->>L: query_rewrite
-  O->>Q: similarity_search
-  Q-->>O: chunks
-  O->>L: tool_calls (optional)
-  O->>L: final_answer
-  O-->>A: reply + citations + tools
+  O->>L: route_query (intent, tool, use_cv)
+  alt small_talk / general_knowledge
+    O->>L: direct answer (no retrieval)
+  else domain_specific
+    O->>L: query_rewrite
+    O->>Q: similarity_search
+    Q-->>O: chunks
+    O->>O: rerank + evidence grade
+    O->>L: final_answer (cited, or labelled fallback)
+  else tool_required
+    O->>O: run tool (may retrieve from Qdrant)
+    O->>L: summarize tool output
+  else dynamic_runtime
+    O->>O: date and time from code
+  end
+  O-->>A: reply + citations + tools + answer_source
   A-->>S: JSON response
   S-->>U: Render chat and sources
 ```
