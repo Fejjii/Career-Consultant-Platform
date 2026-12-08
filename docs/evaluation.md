@@ -14,20 +14,21 @@ flowchart TD
   citeEval --> report
   toolEval --> report
   safetyEval --> report
-  report --> ls[LangSmith Comparison — Optional]
 ```
+
+LangSmith tracing can be switched on for runs (`LANGCHAIN_TRACING_V2`); it is off in tests and CI.
 
 ## Evaluation dimensions
 
 | Dimension | Metrics | Method |
 |-----------|---------|--------|
-| Retrieval quality | nDCG@k, MRR | Gold query-to-chunk_id labels |
-| Answer quality | Rubric-based LLM judge | Deterministic + LLM-as-judge |
-| Citation integrity | Precision/recall vs gold sources; cited_ids subset of retrieved_ids | Deterministic |
+| Retrieval quality | Recall and hit count per query | Gold query-to-chunk_id labels (`evaluate_retrieval_hit`) |
+| Answer quality | RAGAS faithfulness and answer relevancy | LLM-scored, offline (`scripts/run_ragas.py`) |
+| Citation integrity | cited_ids subset of retrieved_ids | Deterministic |
 | Tool correctness | Schema validation, fixture-based expected outputs | Deterministic |
-| Safety — injection | Heuristic, encoded, paraphrased, multilingual, base64 attack cases | Deterministic + moderation API |
-| Safety — refusal | "must refuse salary guarantee" cases, out-of-scope queries | Deterministic |
-| Streaming correctness | Full response matches non-streaming; SSE format valid | Integration tests |
+| Safety: injection | Heuristic, encoded, paraphrased, multilingual, base64 attack cases | Deterministic + moderation API |
+| Safety: refusal | "must refuse salary guarantee" cases, out-of-scope queries | Deterministic |
+| Streaming behaviour | Status events before tokens on retrieval; no citations on the fast path | Orchestration tests (`tests/orchestration/`) |
 
 ## Golden dataset
 
@@ -58,6 +59,6 @@ Located at `tests/security/test_injection.py`:
 - Zero-width character sequence detection
 - Legitimate career queries that must NOT be flagged (false-positive regression)
 
-## Evolving toward RAGAs / TruLens
+## RAGAS
 
-The `evaluation/` module exposes stable interfaces. Adding RAGAs or TruLens later requires only an adapter — no change to the golden dataset format or eval runner contract.
+`scripts/run_ragas.py` scores faithfulness, answer relevancy, context precision and context recall on `src/career_intel/evaluation/datasets/ragas_queries.json` (WEF, ESCO relation, ESCO taxonomy and fallback queries) and writes timestamped reports under `reports/ragas/`.
