@@ -1,8 +1,51 @@
-# AI Career Intelligence Assistant
+<h1 align="center">AI Career Intelligence Assistant</h1>
 
-A production-grade career copilot that provides **retrieval-grounded**, **CV-aware** career guidance using trusted labor-market and skills data. Built with intent-first routing, RAG, tool calling, streaming, and multi-layer security.
+<p align="center">
+<img alt="Python" src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white">
+<img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+<img alt="Streamlit" src="https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white">
+<img alt="LangChain" src="https://img.shields.io/badge/LangChain-1C3C3C?logo=langchain&logoColor=white">
+<img alt="OpenAI" src="https://img.shields.io/badge/OpenAI-chat%20%7C%20embeddings%20%7C%20moderation%20%7C%20Whisper-412991">
+<img alt="Qdrant" src="https://img.shields.io/badge/Qdrant-vector%20search-DC244C">
+<img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white">
+<img alt="Redis" src="https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
+</p>
+
+<p align="center"><b>A career assistant that reads your CV and answers from labour-market data, with sources.</b></p>
+
+<p align="center">Built by Sofien Fejji · <a href="https://www.sofienfejji.com">sofienfejji.com</a></p>
 
 ---
+
+## What it is
+
+Career advice from a general chatbot sounds confident and is hard to check. I built an assistant that looks for evidence first. It answers from the European ESCO skills and occupations data and the World Economic Forum Future of Jobs reports (2018, 2020, 2023 and 2025), cites what it used, and brings in your CV only when the question needs it.
+
+A classifier decides what each question needs before anything is searched. When there is not enough evidence, the assistant still answers, but the answer is labelled as a general answer and carries no citations. I built it in April 2026.
+
+## What to look at
+
+| | Where |
+| --- | --- |
+| 🧭 **Intent-first routing**: five intents decided by one model call before any retrieval | `src/career_intel/tools/registry.py` (`route_query`), `src/career_intel/orchestration/chain.py` |
+| 📚 **Retrieval and evidence grading**: query rewriting, several search queries, rule-based reranking, evidence graded strong, weak or none | `src/career_intel/rag/retriever.py`, `src/career_intel/rag/rerank.py` |
+| 🛡️ **Security**: input guards, encoded-attack checks, moderation, untrusted-data wrapping, output redaction, rate limits | `src/career_intel/security/`, [docs/security.md](docs/security.md) |
+| 🧪 **Tests and evaluation**: 308 test functions, a golden question set and RAGAS scripts | `tests/`, `src/career_intel/evaluation/`, `scripts/run_ragas.py` |
+
+## Key capabilities
+
+| Feature | Description |
+|---------|-------------|
+| **Intent-first routing** | One LLM call classifies the question (small_talk, general_knowledge, domain_specific, tool_required, dynamic_runtime) before deciding actions, with calibrated domain-trend bias for data/AI labor-market queries. `dynamic_runtime` (date and time) is answered by plain code |
+| **Advanced RAG** | Query rewriting, multi-query retrieval, profile-aware deterministic reranking, metadata filtering, evidence grading (strong, weak or none), citation-grounded answers. With no usable evidence, the reply is a general answer labelled as such, with no citations |
+| **Labelled answers** | Every reply is marked as `rag` (sourced, must cite), `tool` or `llm_fallback` (general, not grounded). The UI shows the label and a sources panel |
+| **CV-aware assistance** | Secure CV upload, token-safe processing, risk scoring, CV context included only when relevant |
+| **Tool calling** | Skill gap analyzer, role comparison, learning plan generator |
+| **End-to-end streaming** | SSE streaming with fast-path for conversational intents, status events for retrieval |
+| **Speech-to-text** | In-app mic (`streamlit-audiorec` / MediaRecorder → WAV) or sidebar file upload → `POST /speech/transcribe` → editable transcript → normal chat pipeline |
+| **Multi-layer security** | Heuristic guards, encoded-attack detection, OpenAI moderation, structural sanitization, randomized boundaries, output redaction, model-override allowlisting, scoped rate limiting |
+| **Evaluation framework** | Golden dataset, routing accuracy checks, citation integrity, retrieval hit metrics, offline RAGAS scoring |
 
 ## Architecture
 
@@ -28,12 +71,14 @@ flowchart TB
         Synth["Synthesizer"]
         CTX["Context Builder"]
         Tools["Tool Registry"]
+        Runtime["Runtime Utility<br/>(date and time)"]
     end
 
     subgraph rag ["RAG Layer"]
         Rewrite["Query Rewriter"]
         Retriever["Multi-query Retriever"]
-        Reranker["Deterministic Reranker<br/>(optional via config)"]
+        Reranker["Deterministic Reranker<br/>(on by default, configurable)"]
+        Grade["Evidence Grade<br/>(strong / weak / none)"]
         Chunks["Chunk Builder + Citation Map"]
     end
 
@@ -44,7 +89,7 @@ flowchart TB
     end
 
     subgraph providers ["External Providers"]
-        OpenAI["OpenAI API<br/>(Chat + Embeddings + Moderation)"]
+        OpenAI["OpenAI API<br/>(Chat + Embeddings + Moderation + Whisper)"]
     end
 
     Mic --> UI
@@ -56,8 +101,9 @@ flowchart TB
 
     Chain --> Router
     Router -->|"small_talk / general_knowledge"| Synth
+    Router -->|"dynamic_runtime"| Runtime
     Router -->|"domain_specific"| Rewrite
-    Rewrite --> Retriever --> Reranker --> Chunks --> CTX --> Synth
+    Rewrite --> Retriever --> Reranker --> Grade --> Chunks --> CTX --> Synth
     Router -->|"tool_required"| Tools --> Synth
 
     Retriever --> Qdrant
@@ -65,18 +111,13 @@ flowchart TB
     Guards --> Redis
 ```
 
-## Key capabilities
+Key design choices:
 
-| Feature | Description |
-|---------|-------------|
-| **Intent-first routing** | LLM classifies intent (small_talk, general_knowledge, domain_specific, tool_required, dynamic_runtime) before deciding actions, with calibrated domain-trend bias for data/AI labor-market queries |
-| **Advanced RAG** | Query rewriting, multi-query retrieval, profile-aware deterministic reranking, metadata filtering, weak-evidence abstention, citation-grounded answers |
-| **CV-aware assistance** | Secure CV upload, token-safe processing, risk scoring, CV context included only when relevant |
-| **Tool calling** | Skill gap analyzer, role comparison, learning plan generator |
-| **End-to-end streaming** | SSE streaming with fast-path for conversational intents, status events for retrieval |
-| **Speech-to-text** | In-app mic (`streamlit-audiorec` / MediaRecorder → WAV) or sidebar file upload → `POST /speech/transcribe` → editable transcript → normal chat pipeline |
-| **Multi-layer security** | Heuristic guards, encoded-attack detection, OpenAI moderation, structural sanitization, randomized boundaries, output redaction, model-override allowlisting, scoped rate limiting |
-| **Evaluation framework** | Golden dataset, routing accuracy checks, citation integrity, retrieval hit metrics |
+- **Intent first.** Conversational intents skip retrieval and answer fast. Only domain questions pay for search.
+- **Evidence is graded, not assumed.** An answer only counts as sourced when the retrieved passages clear both a similarity threshold and a reranking threshold. A sourced answer must cite; if the model returns missing or invalid citations, it is generated again.
+- **Reranking knows the source.** Fixed rules, not a model, with a profile per source type: ESCO relations, ESCO taxonomy, general ESCO records and WEF report passages.
+- **The CV is opt-in per question.** The router decides, question by question, whether the CV is sent.
+- **One deployment.** By default the Streamlit app runs the whole pipeline in-process, so it can be deployed as a single app. The FastAPI service is there for an API-first setup.
 
 ## Quickstart
 
@@ -89,7 +130,7 @@ flowchart TB
 ### 1. Clone and set up environment
 
 ```bash
-git clone <repo-url> && cd Career_Consultant_Platform
+git clone https://github.com/Fejjii/Career-Consultant-Platform.git && cd Career-Consultant-Platform
 cp .env.example .env    # fill in OPENAI_API_KEY and other secrets
 ```
 
@@ -105,13 +146,21 @@ docker compose up -d    # starts Qdrant, Postgres, Redis
 uv sync
 ```
 
-### 4. (Optional) Run the API
+### 4. Load the data
+
+The source data is not in this repository. Download the ESCO CSV files (English) and the four WEF Future of Jobs reports as PDFs, place them under `data/raw/esco/` and `data/raw/wef/` (exact file names in [docs/architecture.md](docs/architecture.md#data-sources-and-transformation)), then index them into Qdrant:
+
+```bash
+uv run python scripts/ingest_raw.py
+```
+
+### 5. (Optional) Run the API
 
 ```bash
 uv run uvicorn career_intel.api.main:app --reload
 ```
 
-### 5. Run the Streamlit UI (default direct mode)
+### 6. Run the Streamlit UI (default direct mode)
 
 ```bash
 uv run streamlit run streamlit_app/app.py
@@ -126,11 +175,18 @@ export CAREER_INTEL_API_BASE_URL=http://localhost:8000
 uv run streamlit run streamlit_app/app.py
 ```
 
-### 6. Run tests
+### 7. Run tests and lint
 
 ```bash
 uv run python -m pytest tests/ --ignore=tests/integration -v
+uv run ruff check src/ tests/
 ```
+
+## Tests
+
+- **308 test functions in 48 files** under `tests/`: routing, retrieval and citations, security and injection cases, the API, the Streamlit client and the tools. This is a static count of `def test_` functions (8 Dec 2026), not a pass rate.
+- `tests/conftest.py` injects a fake OpenAI key and a development environment for every test.
+- A CI workflow is defined in `.github/workflows/ci.yml` (Ruff lint and format, pytest on Python 3.11 and 3.12). It has no recorded runs yet, so I make no claim about a CI result here.
 
 ## Project structure
 
@@ -315,11 +371,11 @@ If you intentionally run Streamlit against a separate FastAPI backend:
 
 - [Architecture](docs/architecture.md)
 - [Security](docs/security.md)
-
-Production note: uploaded CV/audio inputs are validated before parsing or transcription, unsupported BYOK model overrides are rejected server-side, and citations do not expose local file paths.
 - [RAG Pipeline](docs/rag_pipeline.md)
 - [Evaluation](docs/evaluation.md)
 - [Workflows](docs/workflows.md)
+
+Production note: uploaded CV/audio inputs are validated before parsing or transcription, unsupported BYOK model overrides are rejected server-side, and citations do not expose local file paths.
 
 ## Data sources
 
@@ -336,7 +392,7 @@ Production note: uploaded CV/audio inputs are validated before parsing or transc
 - The router relies on a single LLM call; ambiguous phrasing can still misclassify despite domain-trend calibration
 - Multilingual injection detection depends on OpenAI's moderation API coverage
 - CV parsing supports PDF/DOCX/TXT only; scanned/image-only PDFs will fail
-- Mic capture requires a **secure context** (HTTPS or localhost); denied permissions show a short caption — use sidebar upload as fallback
+- Mic capture requires a **secure context** (HTTPS or localhost); denied permissions show a short caption; use sidebar upload as fallback
 - No live/streaming transcription (record → stop → batch transcribe only)
 - No user authentication; sessions are browser-local
 - ESCO coverage is still partial in some occupation-skill relation pathways
@@ -345,7 +401,7 @@ Production note: uploaded CV/audio inputs are validated before parsing or transc
 
 ## Next steps
 
-- Improve routing robustness beyond single-pass intent classification.
+- Make routing more reliable than a single classification pass.
 - Add retrieval-quality gating to better detect insufficient evidence before synthesis.
 - Extend corpus coverage (deeper ESCO backfill plus additional trusted external sources).
 
